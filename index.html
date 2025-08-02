@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Supplier Reorder Process</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8f9fa;
+        }
+        .workflow-container {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 0;
+            width: 100%;
+            max-width: 1200px;
+            margin: 0 auto;
+            position: relative;
+        }
+        .swimlane {
+            border-left: 1px solid #dee2e6;
+            padding: 20px;
+            min-height: 1050px; /* Increased height for new item */
+            position: relative;
+        }
+        .swimlane:last-child {
+            border-right: 1px solid #dee2e6;
+        }
+        .swimlane-header {
+            text-align: center;
+            font-weight: 600;
+            font-size: 1.1rem;
+            padding-bottom: 20px;
+            border-bottom: 1px solid #dee2e6;
+            margin-bottom: 40px;
+            color: #495057;
+        }
+        .flow-item {
+            border-radius: 8px;
+            padding: 12px 16px;
+            text-align: center;
+            font-size: 0.9rem;
+            font-weight: 500;
+            width: 180px;
+            margin: 0 auto;
+            position: absolute;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
+            border: 1px solid rgba(0,0,0,0.05);
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .flow-item:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 12px rgba(0, 0, 0, 0.1);
+        }
+        .start-end {
+            background-color: #fff3cd;
+            color: #664d03;
+            border-radius: 9999px;
+        }
+        .task {
+            background-color: #d1e7dd;
+            color: #0f5132;
+        }
+        .ai-task {
+             background-color: #cff4fc;
+             color: #055160;
+        }
+        .decision {
+            background-color: #f8d7da;
+            color: #842029;
+            width: 180px;
+            height: 100px;
+            padding: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
+            cursor: default;
+        }
+        .arrow {
+            position: absolute;
+            stroke: #6c757d;
+            stroke-width: 1.5;
+            fill: none;
+            marker-end: url(#arrowhead);
+        }
+        .arrow-label {
+            position: absolute;
+            font-size: 0.8rem;
+            color: #6c757d;
+            background-color: #f8f9fa;
+            padding: 0 4px;
+        }
+
+        /* Positioning items */
+        #item1 { top: 120px; left: 50%; transform: translateX(-50%); }
+        #item2 { top: 220px; left: 50%; transform: translateX(-50%); }
+        #item3 { top: 320px; left: 50%; transform: translateX(-50%); }
+        #item12 { top: 920px; left: 50%; transform: translateX(-50%); } /* Follow up item */
+        #item4 { top: 120px; left: 50%; transform: translateX(-50%); }
+        #item5 { top: 220px; left: 50%; transform: translateX(-50%); }
+        #item6 { top: 320px; left: 50%; transform: translateX(-50%); }
+        #item13 { top: 420px; left: 50%; transform: translateX(-50%); } /* New Risk item */
+        #item7 { top: 530px; left: 50%; transform: translateX(-50%); }
+        #item8 { top: 660px; left: 50%; transform: translateX(-50%); }
+        #item9 { top: 780px; left: 50%; transform: translateX(-50%); }
+        #item10 { top: 660px; left: 50%; transform: translateX(-50%); }
+        #item11 { top: 780px; left: 50%; transform: translateX(-50%); }
+
+        /* Modal Styles */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.5);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.3s, visibility 0.3s;
+        }
+        .modal-overlay.visible {
+            opacity: 1;
+            visibility: visible;
+        }
+        .modal-content {
+            background: white;
+            padding: 2rem;
+            border-radius: 0.5rem;
+            width: 90%;
+            max-width: 600px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+            transform: scale(0.95);
+            transition: transform 0.3s;
+        }
+        .modal-overlay.visible .modal-content {
+            transform: scale(1);
+        }
+        .spinner {
+            border: 4px solid rgba(0, 0, 0, 0.1);
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            border-left-color: #09f;
+            animation: spin 1s ease infinite;
+            margin: 20px auto;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <h1 class="text-3xl font-bold text-center mb-2 text-gray-800">Supplier Reorder Process</h1>
+    <p class="text-center text-gray-600 mb-8">Click on certain workflow steps to generate messages or analyze risks with AI.</p>
+
+    <div class="workflow-container bg-white rounded-lg shadow-lg">
+        <!-- SVG for Arrows -->
+        <svg style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none;">
+            <defs>
+                <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="0" refY="3.5" orient="auto">
+                    <polygon points="0 0, 10 3.5, 0 7" fill="#6c757d" />
+                </marker>
+            </defs>
+            <!-- Merch 1 -> Merch 2 -->
+            <path d="M 200 165 V 215" class="arrow"></path>
+            <!-- Merch 2 -> Merch 3 -->
+            <path d="M 200 265 V 315" class="arrow"></path>
+            <!-- Merch 3 -> Supplier 4 -->
+            <path d="M 290 345 H 350 V 145 H 400" class="arrow"></path>
+            <!-- Supplier 4 -> Supplier 5 -->
+            <path d="M 600 165 V 215" class="arrow"></path>
+            <!-- Supplier 5 -> Supplier 6 -->
+            <path d="M 600 265 V 315" class="arrow"></path>
+            <!-- Supplier 6 -> Supplier 13 (Risk) -->
+            <path d="M 600 365 V 415" class="arrow"></path>
+            <!-- Supplier 13 (Risk) -> Supplier 7 (Decision) -->
+            <path d="M 600 465 V 525" class="arrow"></path>
+            <!-- Supplier 7 (Yes) -> Supplier 8 -->
+            <path d="M 600 580 V 655" class="arrow"></path>
+            <!-- Supplier 8 -> Logistics 10 -->
+            <path d="M 690 685 H 750 V 685 H 1000" class="arrow"></path>
+            <!-- Logistics 10 -> Logistics 11 -->
+            <path d="M 1000 705 V 775" class="arrow"></path>
+             <!-- Supplier 7 (No) -> Loop back to Merch Follow-up -->
+            <path d="M 510 580 H 450 C 300 580, 300 945, 400 945" class="arrow" stroke-dasharray="5,5"></path>
+            <!-- Supplier 8 -> Supplier 9 -->
+            <path d="M 600 705 V 775" class="arrow"></path>
+        </svg>
+
+        <!-- Arrow Labels -->
+        <div class="arrow-label" style="top: 615px; left: 610px;">Yes</div>
+        <div class="arrow-label" style="top: 615px; left: 450px;">No</div>
+
+
+        <!-- Swimlane 1: Merchandising -->
+        <div class="swimlane">
+            <div class="swimlane-header">Merchandising (You)</div>
+            <div id="item1" class="flow-item start-end">Identify Reorder Need</div>
+            <div id="item2" class="flow-item task">Create Reorder Request (Excel)</div>
+            <div id="item3" class="flow-item ai-task" data-action="draft-slack">✨ Submit Request via Slack</div>
+            <div id="item12" class="flow-item ai-task" data-action="draft-email">✨ Follow-up on Order</div>
+        </div>
+
+        <!-- Swimlane 2: Supplier -->
+        <div class="swimlane">
+            <div class="swimlane-header">Supplier</div>
+            <div id="item4" class="flow-item task" style="cursor:default;">Receive & Review Request</div>
+            <div id="item5" class="flow-item task" style="cursor:default;">Create Purchase Order (PO)</div>
+            <div id="item6" class="flow-item task" style="cursor:default;">Track in "Open Orders" Sheet</div>
+            <div id="item13" class="flow-item ai-task" data-action="assess-risk">✨ Assess Delay Risk</div>
+            <div id="item7" class="flow-item decision">Order Ready to Ship?</div>
+            <div id="item8" class="flow-item task" style="cursor:default;">Send Shipping Docs</div>
+            <div id="item9" class="flow-item start-end" style="cursor:default;">Order Shipped</div>
+        </div>
+
+        <!-- Swimlane 3: Logistics & Operations -->
+        <div class="swimlane">
+            <div class="swimlane-header">Logistics & Operations</div>
+            <div id="item10" class="flow-item task" style="cursor:default;">Process Delivery Docs</div>
+            <div id="item11" class="flow-item start-end" style="cursor:default;">Order Received</div>
+        </div>
+    </div>
+
+    <!-- Modal -->
+    <div id="ai-modal" class="modal-overlay">
+        <div class="modal-content">
+            <div class="flex justify-between items-center mb-4">
+                <h2 id="modal-title" class="text-xl font-bold text-gray-800">AI Assistant</h2>
+                <button id="close-modal" class="text-gray-500 hover:text-gray-800 text-2xl">&times;</button>
+            </div>
+            <div id="modal-body">
+                <!-- Content will be injected here -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- DOM Element Selectors ---
+        const modal = document.getElementById('ai-modal');
+        const modalTitle = document.getElementById('modal-title');
+        const modalBody = document.getElementById('modal-body');
+        const closeModalBtn = document.getElementById('close-modal');
+        const slackBtn = document.querySelector('[data-action="draft-slack"]');
+        const emailBtn = document.querySelector('[data-action="draft-email"]');
+        const riskBtn = document.querySelector('[data-action="assess-risk"]');
+
+        // --- Event Listeners ---
+        slackBtn.addEventListener('click', () => openModal('draft-slack'));
+        emailBtn.addEventListener('click', () => openModal('draft-email'));
+        riskBtn.addEventListener('click', () => openModal('assess-risk'));
+        closeModalBtn.addEventListener('click', closeModal);
+        modal.addEventListener('click', (e) => {
+            if (e.target === modal) {
+                closeModal();
+            }
+        });
+
+        // --- Modal Control ---
+        function openModal(action) {
+            modal.classList.add('visible');
+            let title, buttonText, promptGenerator, contentHtml;
+
+            if (action === 'draft-slack') {
+                title = '✨ Draft Slack Message';
+                buttonText = 'Generate Slack Message';
+                promptGenerator = () => "You are a merchandising manager. Draft a concise, friendly, and professional Slack message to a supplier channel (e.g., #MNML-CK) to submit a new reorder request. Mention that the reorder Excel file is attached to the message. Keep it brief and clear.";
+                contentHtml = `<button id="generate-btn" class="w-full bg-blue-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-blue-700 transition-colors">${buttonText}</button>`;
+            } else if (action === 'draft-email') {
+                title = '✨ Draft Follow-up Email';
+                buttonText = 'Generate Follow-up Email';
+                promptGenerator = () => "You are a merchandising manager. Draft a polite but firm follow-up email to a supplier about an open purchase order. Ask for a status update on the production and an estimated shipping date. Mention that you're checking the 'Open Orders' sheet but would appreciate a direct update. Keep it professional and friendly.";
+                 contentHtml = `<button id="generate-btn" class="w-full bg-blue-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-blue-700 transition-colors">${buttonText}</button>`;
+            } else if (action === 'assess-risk') {
+                title = '✨ Assess Delay Risk';
+                buttonText = 'Analyze Risk';
+                contentHtml = `
+                    <label for="scenario" class="block text-sm font-medium text-gray-700 mb-1">Describe the delay scenario:</label>
+                    <textarea id="scenario" class="w-full h-24 p-2 border rounded-md" placeholder="e.g., Supplier reports a 2-week delay for PO #12345 (Vintage Tees) due to raw material shortages."></textarea>
+                    <button id="generate-btn" class="mt-2 w-full bg-blue-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-blue-700 transition-colors">${buttonText}</button>
+                `;
+                promptGenerator = () => {
+                    const scenario = document.getElementById('scenario').value;
+                    if (!scenario) return null;
+                    return `As a supply chain expert, analyze the following scenario and provide a risk assessment. Scenario: "${scenario}". \n\nOutline the following:\n1. **Primary Risks:** (e.g., stockouts, lost sales, marketing impact).\n2. **Severity Level:** (Low, Medium, High).\n3. **Recommended Mitigation Steps:** (List 3 concrete actions).`;
+                };
+            }
+
+            modalTitle.textContent = title;
+            modalBody.innerHTML = `${contentHtml}<div id="ai-result" class="mt-4"></div>`;
+            
+            document.getElementById('generate-btn').addEventListener('click', async () => {
+                const prompt = promptGenerator();
+                if (!prompt) {
+                    alert('Please describe the scenario first.');
+                    return;
+                }
+
+                const resultContainer = document.getElementById('ai-result');
+                resultContainer.innerHTML = '<div class="spinner"></div>';
+                
+                const generatedText = await callGeminiAPI(prompt);
+
+                resultContainer.innerHTML = `
+                    <div class="w-full h-64 p-3 border rounded-md bg-gray-50 text-gray-700 text-sm overflow-y-auto">${generatedText.replace(/\n/g, '<br>')}</div>
+                    <button id="copy-btn" class="mt-2 w-full bg-gray-200 text-gray-800 font-bold py-2 px-4 rounded-lg hover:bg-gray-300 transition-colors">Copy to Clipboard</button>
+                    <p id="copy-feedback" class="text-center text-sm text-green-600 mt-2 h-4"></p>
+                `;
+
+                document.getElementById('copy-btn').addEventListener('click', () => {
+                    const textToCopy = generatedText;
+                    const tempTextArea = document.createElement('textarea');
+                    tempTextArea.value = textToCopy;
+                    document.body.appendChild(tempTextArea);
+                    tempTextArea.select();
+                    try {
+                        document.execCommand('copy');
+                        document.getElementById('copy-feedback').textContent = 'Copied!';
+                        setTimeout(() => { document.getElementById('copy-feedback').textContent = ''; }, 2000);
+                    } catch (err) {
+                        document.getElementById('copy-feedback').textContent = 'Failed to copy.';
+                    }
+                    document.body.removeChild(tempTextArea);
+                });
+            });
+        }
+
+        function closeModal() {
+            modal.classList.remove('visible');
+            modalBody.innerHTML = ''; // Clear content on close
+        }
+
+        // --- Gemini API Call ---
+        async function callGeminiAPI(prompt) {
+            const apiKey = ""; // This will be handled by the execution environment
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+
+            const payload = {
+                contents: [{
+                    parts: [{ text: prompt }]
+                }]
+            };
+
+            try {
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    throw new Error(`API call failed with status: ${response.status}`);
+                }
+
+                const data = await response.json();
+                
+                if (data.candidates && data.candidates.length > 0 &&
+                    data.candidates[0].content && data.candidates[0].content.parts &&
+                    data.candidates[0].content.parts.length > 0) {
+                    return data.candidates[0].content.parts[0].text;
+                } else {
+                    console.error("Unexpected API response structure:", data);
+                    return "Sorry, I couldn't generate a response. The API returned an unexpected format.";
+                }
+
+            } catch (error) {
+                console.error('Error calling Gemini API:', error);
+                return 'Sorry, an error occurred while contacting the AI. Please check the console for details.';
+            }
+        }
+    </script>
+
+</body>
+</html>
